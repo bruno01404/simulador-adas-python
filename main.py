@@ -1,112 +1,94 @@
-# A mediana é a leitura intermediária, mesmo se duas forem iguais.
+"""Safedrive — exercício de Algoritmos e Programação I, projeto N1."""
+
+
 def mediana(sensor1, sensor2, sensor3):
-    if sensor1 >= sensor2 and sensor1 <= sensor3:
+    if sensor2 <= sensor1 <= sensor3 or sensor3 <= sensor1 <= sensor2:
         return sensor1
-    elif sensor1 >= sensor3 and sensor1 <= sensor2:
-        return sensor1
-    elif sensor2 >= sensor1 and sensor2 <= sensor3:
+    if sensor1 <= sensor2 <= sensor3 or sensor3 <= sensor2 <= sensor1:
         return sensor2
-    elif sensor2 >= sensor3 and sensor2 <= sensor1:
-        return sensor2
-    elif sensor3 >= sensor1 and sensor3 <= sensor2:
-        return sensor3
-    elif sensor3 >= sensor2 and sensor3 <= sensor1:
-        return sensor3
+    return sensor3
 
 
-# Tempo de reação adotado em cada modo do exercício.
 def modofun(modo):
     if modo == 1:
-        tempo = 1.0
-    elif modo == 2:
-        tempo = 1.5
-    else:
-        tempo = 2.0
-    return tempo
+        return 1.0
+    if modo == 2:
+        return 1.5
+    return 2.0
 
 
-# Distância de reação mais distância de frenagem.
-def distancia(vel, tempo, atrito):
-    atrito = 2 * atrito * 9.81
-    vel = vel / 3.6
-    distancia_segura = (vel * tempo) + vel**2 / atrito
-    return distancia_segura
+def distancia(velocidade_ms, tempo, atrito):
+    reacao = velocidade_ms * tempo
+    frenagem = velocidade_ms**2 / (2 * atrito * 9.81)
+    return reacao + frenagem
 
 
-# Alerta frontal e acionamento simulado da frenagem automática.
-def colisaofun(velAtual, velFrente, distancia_validada, distancia_segura):
-    velRelativa = velAtual - velFrente
-    if velRelativa <= 0:
-        status = "SEGURO"
-        aeb = "NÃO ACIONADO"
-    elif distancia_validada >= distancia_segura:
-        status = "SEGURO"
-        aeb = "NÃO ACIONADO"
-    elif (
-        distancia_validada < distancia_segura
-        and distancia_validada >= (distancia_segura / 2)
-    ):
-        status = "ATENÇÃO"
-        aeb = "NÃO ACIONADO"
-    elif distancia_validada < (distancia_segura / 2):
-        status = "RISCO DE COLISÃO"
-        aeb = "ACIONADO"
-    return status, aeb
+def colisaofun(velocidade_relativa, distancia_validada, distancia_segura):
+    if velocidade_relativa <= 0 or distancia_validada >= distancia_segura:
+        return "SEGURO"
+    if distancia_validada >= distancia_segura / 2:
+        return "ATENCAO"
+    return "RISCO DE COLISAO"
 
 
-# A margem lateral aumenta acima de 80 km/h.
-def faixas(dis, velAtual):
-    base = 0.50
-    if velAtual > 80:
-        base += 0.01 * (velAtual - 80)
-    if dis < base:
-        status = "PERIGO DE INVASÃO"
-    elif dis < (base + 0.20):
-        status = "ATENÇÃO"
-    else:
-        status = "NORMAL"
-    return status, base
+def frenagem_automatica(status_frontal):
+    if status_frontal == "RISCO DE COLISAO":
+        return "ACIONADO"
+    return "não acionado"
 
 
-# O alerta mais grave tem prioridade.
-def geralfun(fxdireita, fxesquerda, colisao):
+def margem_lateral(velocidade_kmh):
+    if velocidade_kmh <= 80:
+        return 0.50
+    # Elimina resíduos de ponto flutuante sem arredondar a leitura do sensor.
+    return round(0.50 + (velocidade_kmh - 80) * 0.01, 12)
+
+
+def faixas(distancia_lateral, margem):
+    if distancia_lateral < margem:
+        return "PERIGO DE INVASAO"
+    if distancia_lateral < round(margem + 0.20, 12):
+        return "ATENCAO"
+    return "NORMAL"
+
+
+def geralfun(esquerda, direita, frontal):
     if (
-        fxdireita == "PERIGO DE INVASÃO"
-        or fxesquerda == "PERIGO DE INVASÃO"
-        or colisao == "RISCO DE COLISÃO"
+        frontal == "RISCO DE COLISAO"
+        or esquerda == "PERIGO DE INVASAO"
+        or direita == "PERIGO DE INVASAO"
     ):
-        geral = "INTERVENÇÃO CRÍTICA EXIGIDA"
-    elif fxdireita == "ATENÇÃO" or fxesquerda == "ATENÇÃO" or colisao == "ATENÇÃO":
-        geral = "ATENÇÃO"
-    else:
-        geral = "NORMAL"
-    return geral
+        return "INTERVENCAO CRITICA EXIGIDA"
+    if frontal == "ATENCAO" or esquerda == "ATENCAO" or direita == "ATENCAO":
+        return "ATENCAO"
+    return "NORMAL"
 
 
 def chama():
-    velAtual = float(input())
-    velFrente = float(input())
-    sensor1 = float(input())
-    sensor2 = float(input())
-    sensor3 = float(input())
+    velocidade_kmh = float(input())
+    frente_kmh = float(input())
+    radar = float(input())
+    lidar = float(input())
+    camera = float(input())
     atrito = float(input())
     modo = int(input())
-    esquerda = float(input())
-    direita = float(input())
+    distancia_esquerda = float(input())
+    distancia_direita = float(input())
 
-    distancia_validada = mediana(sensor1, sensor2, sensor3)
-    modo = modofun(modo)
-    distancia_segura = distancia(velAtual, modo, atrito)
-    colisao, aeb = colisaofun(
-        velAtual, velFrente, distancia_validada, distancia_segura
-    )
-    esquerda, margem = faixas(esquerda, velAtual)
-    direita, margem = faixas(direita, velAtual)
-    geral = geralfun(esquerda, direita, colisao)
+    velocidade_ms = velocidade_kmh / 3.6
+    velocidade_relativa = velocidade_ms - frente_kmh / 3.6
+    validada = mediana(radar, lidar, camera)
+    segura = distancia(velocidade_ms, modofun(modo), atrito)
+    frontal = colisaofun(velocidade_relativa, validada, segura)
+    aeb = frenagem_automatica(frontal)
+    margem = margem_lateral(velocidade_kmh)
+    esquerda = faixas(distancia_esquerda, margem)
+    direita = faixas(distancia_direita, margem)
+    geral = geralfun(esquerda, direita, frontal)
 
-    print(f"Distância validada: {distancia_validada:.2f} m")
-    print(f"Distância segura: {distancia_segura:.2f} m")
-    print(f"Status frontal: {colisao}")
+    print(f"Distância validada: {validada:.2f} m")
+    print(f"Distância segura: {segura:.2f} m")
+    print(f"Status frontal: {frontal}")
     print(f"AEB: {aeb}")
     print(f"Margem lateral exigida: {margem:.2f} m")
     print(f"Faixa esquerda: {esquerda}")
@@ -114,4 +96,5 @@ def chama():
     print(f"STATUS GERAL: {geral}")
 
 
-chama()
+if __name__ == "__main__":
+    chama()

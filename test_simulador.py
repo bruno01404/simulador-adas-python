@@ -1,16 +1,18 @@
-"""Testes de entrada e saída do exercício. Execute com python -m unittest -v."""
+"""Testes do portfólio, separados da implementação do projeto N1."""
 
 import subprocess
 import sys
 import unittest
 from pathlib import Path
 
+import main
 
 PASTA = Path(__file__).resolve().parent
 
 
-def simular(leituras=(38, 40, 120), frente=54, esquerda=1, direita=1, modo=1):
-    dados = [72, frente, *leituras, 0.8, modo, esquerda, direita]
+def simular(leituras=(38, 40, 120), frente=54, esquerda=1, direita=1, modo=1,
+            velocidade=72, atrito=0.8):
+    dados = [velocidade, frente, *leituras, atrito, modo, esquerda, direita]
     resultado = subprocess.run(
         [sys.executable, "-X", "utf8", str(PASTA / "main.py")],
         input="".join(f"{valor}\n" for valor in dados),
@@ -19,39 +21,76 @@ def simular(leituras=(38, 40, 120), frente=54, esquerda=1, direita=1, modo=1):
         check=True,
         timeout=5,
     )
-    return dict(linha.split(": ", 1) for linha in resultado.stdout.splitlines())
+    return resultado.stdout.splitlines()
 
 
 class TestSimulador(unittest.TestCase):
+    def test_seis_cenarios_do_enunciado(self):
+        # Cada caso define as nove entradas e os oito campos esperados.
+        casos = [
+            ((60, 60, 60, 62, 58, .8, 2, .8, .8),
+             ("60.00", "42.70", "SEGURO", "não acionado", "0.50", "NORMAL", "NORMAL", "NORMAL")),
+            ((80, 60, 50, 45, 55, .8, 2, .8, .8),
+             ("50.00", "64.80", "ATENCAO", "não acionado", "0.50", "NORMAL", "NORMAL", "ATENCAO")),
+            ((100, 70, 35, 40, 45, .4, 3, .8, 1.2),
+             ("40.00", "153.87", "RISCO DE COLISAO", "ACIONADO", "0.70",
+              "ATENCAO", "NORMAL", "INTERVENCAO CRITICA EXIGIDA")),
+            ((90, 100, 20, 18, 22, .8, 1, .4, .9),
+             ("20.00", "64.82", "SEGURO", "não acionado", "0.60",
+              "PERIGO DE INVASAO", "NORMAL", "INTERVENCAO CRITICA EXIGIDA")),
+            ((100, 90, 100, 80, 90, .8, 1, .7, .9),
+             ("90.00", "76.94", "SEGURO", "não acionado", "0.70", "ATENCAO", "NORMAL", "ATENCAO")),
+            ((60, 50, 100, 30, 70, .8, 1, 1, 1),
+             ("70.00", "34.36", "SEGURO", "não acionado", "0.50", "NORMAL", "NORMAL", "NORMAL")),
+        ]
+        for numero, (dados, esperado) in enumerate(casos, 1):
+            with self.subTest(caso=numero):
+                v, frente, radar, lidar, camera, atrito, modo, esq, dir_ = dados
+                saida = simular((radar, lidar, camera), frente, esq, dir_, modo, v, atrito)
+                self.assertEqual(saida, [
+                    f"Distância validada: {esperado[0]} m",
+                    f"Distância segura: {esperado[1]} m",
+                    f"Status frontal: {esperado[2]}",
+                    f"AEB: {esperado[3]}",
+                    f"Margem lateral exigida: {esperado[4]} m",
+                    f"Faixa esquerda: {esperado[5]}",
+                    f"Faixa direita: {esperado[6]}",
+                    f"STATUS GERAL: {esperado[7]}",
+                ])
+
     def test_leitura_extrema(self):
         saida = simular()
-        self.assertEqual(saida["Distância validada"], "40.00 m")
-        self.assertEqual(saida["Distância segura"], "45.48 m")
-        self.assertEqual(saida["STATUS GERAL"], "ATENÇÃO")
-        self.assertEqual(saida["AEB"], "NÃO ACIONADO")
+        self.assertIn("Distância validada: 40.00 m", saida)
+        self.assertIn("Distância segura: 45.48 m", saida)
+        self.assertIn("STATUS GERAL: ATENCAO", saida)
+        self.assertIn("AEB: não acionado", saida)
+        self.assertEqual(simular((38, 40, 200)), saida)
 
-    def test_ordem_dos_sensores(self):
+    def test_ordem_e_repeticao_dos_sensores(self):
         self.assertEqual(simular((120, 38, 40)), simular())
-
-    def test_duas_leituras_iguais(self):
-        self.assertEqual(simular((40, 40, 120))["Distância validada"], "40.00 m")
+        self.assertEqual(simular((40, 40, 120)), simular())
 
     def test_veiculos_na_mesma_velocidade(self):
-        self.assertEqual(simular(frente=72)["Status frontal"], "SEGURO")
+        self.assertIn("Status frontal: SEGURO", simular(frente=72))
 
-    def test_frenagem_simulada(self):
-        saida = simular((12, 11, 9))
-        self.assertEqual(saida["Status frontal"], "RISCO DE COLISÃO")
-        self.assertEqual(saida["AEB"], "ACIONADO")
+    def test_limites_frontais_e_frenagem(self):
+        self.assertEqual(main.colisaofun(1, 40, 40), "SEGURO")
+        self.assertEqual(main.colisaofun(1, 20, 40), "ATENCAO")
+        self.assertEqual(main.colisaofun(1, 19.99, 40), "RISCO DE COLISAO")
+        self.assertIn("AEB: ACIONADO", simular((12, 11, 9)))
 
     def test_prioridade_do_alerta_lateral(self):
         saida = simular(esquerda=0.30)
-        self.assertEqual(saida["Status frontal"], "ATENÇÃO")
-        self.assertEqual(saida["Faixa esquerda"], "PERIGO DE INVASÃO")
-        self.assertEqual(saida["STATUS GERAL"], "INTERVENÇÃO CRÍTICA EXIGIDA")
+        self.assertIn("Status frontal: ATENCAO", saida)
+        self.assertIn("Faixa esquerda: PERIGO DE INVASAO", saida)
+        self.assertIn("STATUS GERAL: INTERVENCAO CRITICA EXIGIDA", saida)
 
-    def test_limite_lateral_exato(self):
-        self.assertEqual(simular(direita=0.50)["Faixa direita"], "ATENÇÃO")
+    def test_limites_laterais(self):
+        for velocidade, margem, fim in [(80, .50, .70), (87, .57, .77), (92, .62, .82)]:
+            with self.subTest(velocidade=velocidade):
+                saida = simular(velocidade=velocidade, esquerda=margem, direita=fim)
+                self.assertIn("Faixa esquerda: ATENCAO", saida)
+                self.assertIn("Faixa direita: NORMAL", saida)
 
 
 if __name__ == "__main__":
